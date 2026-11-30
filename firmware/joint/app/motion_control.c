@@ -5,6 +5,8 @@
 #include "motion_control.h"
 #include <math.h>
 
+#define PI_F 3.14159265f
+
 //========================================================
 // HELPERS
 //========================================================
@@ -55,11 +57,11 @@ float motion_control_backlash_offset(motion_control_t *mc, float omega_ref)
     // Move the stored offset toward that target gradually (you can reuse motion_slew), so it doesn't kick the joint.
     // Return the current offset. If backlash_rad is 0, always return 0.
 
-    if (mc->omega_ref > )
+    if (omega_ref > )
     {
         /* code */
     }
-    else if (mc->omega_ref < )
+    else if (omega_ref < )
     {
         /* code */
     }
@@ -93,7 +95,7 @@ motion_control_feedback_t motion_control_feedback_from_motor(const motion_contro
     // converts encoder measurements (motor shaft) ---> joint units (output shaft)
 
     motion_control_feedback_t result;
-    float motor_theta = (float)motor_turns * (motor_theta_in_turn / cfg->gear_ratio);
+    float motor_theta = 2.0f * PI_F * cfg->gear_dir * (float)motor_turns + motor_theta_in_turn;
     result.theta = motor_theta / cfg->gear_ratio * cfg->gear_dir;
     result.omega = motor_omega / cfg->gear_ratio * cfg->gear_dir;
     return result;
@@ -112,10 +114,8 @@ void motion_control_init(motion_control_t *mc, const motion_control_config_t *cf
     mc->traj_active = false;
     mc->tau_saturated = false;
     mc->mode = MOTION_CONTROL_IDLE;
-    trajectory_plan_t traj_plan;
     mc->traj_tick = 0;
     pi_controller_init(&mc->vel_pi, &cfg->vel_pi);
-    motion_control_config_t cfg;
     mc->omega_ref = 0.0f;
     mc->omega_cmd = 0.0f; 
     mc->omega_applied = 0.0f;
@@ -123,8 +123,10 @@ void motion_control_init(motion_control_t *mc, const motion_control_config_t *cf
     mc->tau_gravity = 0.0f;
     mc->backlash_offset = 0.0f;
     mc->theta_homing_offset = 0.0f;
-    mc->a_ff = 0.0f;
-    mc->prev_dir = mc->cfg.gear_dir;
+    mc->prev_dir = 0; // unkown or no direction yet
+
+    // tau_accel needs to be cleared so prev tau_accel doesnt get added as a constant torque
+    mc->tau_accel = 0.0f;
 }
 
 void motion_control_reset(motion_control_t *mc) // on FAULT / exiting RUNNING ---> 0 integrator and drop trajectory
@@ -136,6 +138,8 @@ void motion_control_reset(motion_control_t *mc) // on FAULT / exiting RUNNING --
     mc->omega_applied = 0.0f;
     mc->backlash_offset = 0.0f;
     mc->mode = MOTION_CONTROL_IDLE;
+    pi_controller_reset(&mc->vel_pi);
+    mc->tau_accel = 0.0f;
 }
 
 void motion_control_set_homed(motion_control_t *mc, float theta_at_home, float theta_now)
@@ -204,29 +208,28 @@ void motion_control_cmd_velocity(motion_control_t *mc, float cmd) // velocity or
     // and set the mode. --- wdym by set the mode --- should i change the mode?
     // Don't apply it directly. In wheel mode the 5 kHz loop slews toward it
 
+    if (cmd > mc->cfg.vel_max)
+    {
+        mc->omega_cmd = mc->cfg.vel_max;
+    }
+    else if (cmd < -1.0f*mc->cfg.vel_max)
+    {
+        mc->omega_cmd = -1.0f*mc->cfg.vel_max;
+    }
+    else
+    {
+        mc->omega_cmd = cmd;
+    }
+
     if (mc->cfg.is_wheel)
     {
-        if (cmd > mc->cfg.vel_max)
-        {
-            mc->omega_cmd = mc->cfg.vel_max;
-        }
-        else if (cmd < -1.0f*mc->cfg.vel_max)
-        {
-            mc->omega_cmd = -1.0f*mc->cfg.vel_max;
-        }
-        else
-        {
-            mc->omega_cmd = cmd;
-        }
-
-        if (mc->cfg.is_wheel)
-        {
-            mc->mode = MOTION_CONTROL_WHEEL;
-        }
-        else
-        {
-            mc->mode = MOTION_CONTROL_VELOCITY;
-        }
+        mc->mode = MOTION_CONTROL_WHEEL;
+        mc->tau_accel = 0.0f;
+    }
+    else
+    {
+        mc->mode = MOTION_CONTROL_VELOCITY;
+        mc->tau_accel = 0.0f;
     }
 }
 
@@ -278,8 +281,11 @@ void motion_control_position_update(motion_control_t *mc, const motion_control_f
 
     if (mc->mode == MOTION_CONTROL_POSITION)
     {
+        // get the joint angle using the homing offset
+        float theta_joint = feedback->theta + mc->theta_homing_offset;
+
         float t;
-        t = mc->traj_tick * mc->vel_pi.Ts;
+        t = mc->traj_tick * POSITION_LOOP_PERIOD;
         float theta_ref;
         float omega_ff;
         float a_ff;
@@ -306,23 +312,51 @@ void motion_control_position_update(motion_control_t *mc, const motion_control_f
 
 float motion_control_velocity_update(motion_control_t *mc, const motion_control_feedback_t *feedback) // 5 kHz: returns tau_out (Nm) for torque_mode
 {
-    // decide how hard to push right now
-
-    // If IDLE, return 0.
-    // Pick the velocity target:
-    // POSITION: ω_ref from the position loop.
-    // VELOCITY: the commanded value.
-    // WHEEL: slew the applied value toward the commanded value (max step = accel_max · 200 µs), then use the applied value.
-    // Velocity error: e = target − fb->ω.
-    // τ = PI(e) + J·a_ff + τ_gravity.
-    // Clamp τ to ±torque_max, and record whether it saturated, for telemetry.
-    // Return τ. torque_mode turns it into i_q.
-
     if (mc->mode == MOTION_CONTROL_IDLE)
     {
-        return 0;
+        return 0.0f;
     }
 
+    // pick velocity target to ---> torque
 
+    float omega_target = 0.0f;
+
+    if (mc->mode == MOTION_CONTROL_POSITION)
+    {
+        omega_target = mc->omega_ref;
+    }
+    else if (mc->mode == MOTION_CONTROL_VELOCITY || mc->mode == MOTION_CONTROL_WHEEL)
+    {
+        float max_step = mc->cfg.accel_max * mc->vel_pi.Ts;
+        mc->omega_applied = motion_control_slew(mc->omega_applied, mc->omega_cmd, max_step);
+        omega_target = mc->omega_applied;    
+    }
     
+    // find omega/velocity error
+    float omega_err = omega_target - feedback->omega;
+
+    // τ = PI(e) + J·a_ff + τ_gravity.
+    // tau = tau(error) + tau_accel + tau_gravity
+
+    mc->tau_out = pi_controller_update(&mc->vel_pi, omega_err) + mc->tau_accel + mc->tau_gravity;
+
+    // clamp tau and flag whether it saturated for telemetry
+
+    if (mc->tau_out < -1.0f*mc->cfg.torque_max)
+    {
+        mc->tau_out = -1.0f*mc->cfg.torque_max;
+        mc->tau_saturated = true;
+    }
+    else if (mc->tau_out > mc->cfg.torque_max)
+    {
+        mc->tau_out = mc->cfg.torque_max;
+        mc->tau_saturated = true;
+    }
+    else
+    {
+        mc->tau_saturated = false;
+    }
+    
+    return mc->tau_out;
+    // Return τ. torque_mode turns it into i_q.
 }

@@ -10,6 +10,8 @@
 #include "trajectory.h"
 #include "pi_controller.h"
 
+#define POSITION_LOOP_PERIOD 0.001f
+
 //omega_ref and tau_accel are written together at 1 kHz and read at 5 kHz. 
 //If the 5 kHz ISR preempts between the two writes, it sees a new ω_ref with the old τ_accel.
 
@@ -30,7 +32,7 @@
 
 typedef struct {
     float gear_ratio;   // N = 9 for J2/J3, 1 for wheels
-    int8_t gear_dir;    // +1 / -1 ---> output direction vs motor direction
+    int8_t gear_dir;    // +1 / -1 ---> wiring direction
     float pos_min;
     float pos_max;
     float vel_max;      // rad/s
@@ -38,7 +40,7 @@ typedef struct {
     float torque_max;   // Nm
     float backlash_rad; // b
     float inertia;     // J, tau_ff = J*a
-    pi_controller_config_t vel_pi;
+    pi_controller_config_t vel_pi; // u_min/u_max must be set to +/- torque_max during init
     float pos_kp;
     bool is_wheel;      // to choose between wheel/velocity mode
 } motion_control_config_t;
@@ -50,27 +52,27 @@ typedef enum {
     MOTION_CONTROL_WHEEL    = 3
 } motion_control_mode_t;
 
-typedef struct {
+typedef struct {    // current measured theta/omega for error
     float theta;    // output rad
     float omega;    // output rad/s
 } motion_control_feedback_t;
 
 typedef struct {
-    motion_control_mode_t mode;
+    volatile motion_control_mode_t mode;
     trajectory_plan_t traj_plan;
     uint32_t traj_tick;
     pi_controller_t vel_pi;
     motion_control_config_t cfg;
-    float omega_ref; // computed in control loop
-    float omega_cmd; // from CAN as a command
+    volatile float omega_ref; // computed in control loop
+    volatile float omega_cmd; // from CAN as a command
     float omega_applied; // omega_cmd ---> slew ---> omega_applied (limits the change)
     float tau_out;
-    float tau_gravity;
+    volatile float tau_gravity;
     float backlash_offset;
     bool tau_saturated;
     bool homed;
     float theta_homing_offset;
-    float tau_accel; // torque used to accelerate
+    volatile float tau_accel; // torque used to accelerate
     int8_t prev_dir;
     bool traj_active;
 

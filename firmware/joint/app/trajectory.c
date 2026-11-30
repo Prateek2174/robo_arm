@@ -40,7 +40,7 @@ bool trajectory_plan(trajectory_plan_t *plan, float d_start, float d_end, const 
 
     }
     
-    plan->t_f = plan->t_a + plan->t_v;
+    plan->t_f = 2.0f * plan->t_a + plan->t_v;
     plan->y_a = plan->x_i + 0.5f*plan->a*plan->t_a*plan->t_a;
 
     return true;

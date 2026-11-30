@@ -7,6 +7,10 @@
 # Every test_<name>.c here that calls UNITY_BEGIN becomes a test, linked with
 # <name>.c if one exists in SOURCE_DIRS. Add a test by writing the file; this
 # list doesn't need editing. Stubs without UNITY_BEGIN are skipped.
+#
+# A test that also needs other modules names them on one line in the test file:
+#   // HOST_TEST_LINKS: pi_controller trajectory
+# Each name is looked up as <name>.c in SOURCE_DIRS; a missing one is an error.
 
 cmake_minimum_required(VERSION 3.20)
 project(robo_arm_host_tests C)
@@ -53,7 +57,27 @@ foreach(test_file ${TEST_FILES})
     endif()
   endforeach()
 
-  add_executable(${test_name} ${test_file} ${module_source})
+  set(link_sources "")
+  string(REGEX MATCH "//[ \t]*HOST_TEST_LINKS:[^\r\n]*" links_line "${test_text}")
+  if(links_line)
+    string(REGEX REPLACE "^//[ \t]*HOST_TEST_LINKS:" "" links "${links_line}")
+    separate_arguments(links)
+    foreach(link ${links})
+      set(link_source "")
+      foreach(dir ${SOURCE_DIRS})
+        if(EXISTS ${dir}/${link}.c)
+          set(link_source ${dir}/${link}.c)
+          break()
+        endif()
+      endforeach()
+      if(NOT link_source)
+        message(FATAL_ERROR "${test_name}: HOST_TEST_LINKS names '${link}', but no ${link}.c is in SOURCE_DIRS")
+      endif()
+      list(APPEND link_sources ${link_source})
+    endforeach()
+  endif()
+
+  add_executable(${test_name} ${test_file} ${module_source} ${link_sources})
   target_include_directories(${test_name} PRIVATE ${SOURCE_DIRS})
   # -Wdouble-promotion flags float code that silently falls into double,
   # which is software-emulated on the G431's single-precision FPU.
