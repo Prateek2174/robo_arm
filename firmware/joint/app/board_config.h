@@ -9,11 +9,12 @@
 
 #define BOARD_NAME           "B-G431B-ESC1"          // app_main, telemetry
 #define SYSCLK_HZ            170000000               // pwm
-#define SHUNT_OHM            0.003f                  // current_sense
+#define R_SHUNT_OHM          0.003f                  // current_sense
 
 #define CSA_GAIN             9.14f                   // current_sense
 #define CSA_INVERTING        1                       // current_sense
-#define CSA_OFFSET_V                                 // 
+#define CSA_OFFSET_MIN       1400                    // current_sense
+#define CSA_OFFSET_MAX       2700                    // current_sense
 
 #define ADC_VREF             3.3f                    // current_sense, VBUS, NTC
 #define ADC_TOTAL_STEPS      4096.0f                 //
