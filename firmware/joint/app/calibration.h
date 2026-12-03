@@ -10,7 +10,7 @@
 
 typedef enum { // since MT6701 is an absolute encoder
     CALIBRATION_REF_ABSOLUTE = 0,
-    CALIBRATION_REF_INDEX    = 1,
+    CALIBRATION_REF_INDEX,
 } calibration_offset_ref_t;
 
 typedef struct { // OUTPUT STRUCT
@@ -40,22 +40,22 @@ typedef struct { // [CALIBRATION] -------> [FOC_MATH]
 } calibration_output_t;
 
 typedef enum {
-    CALIBRATION_STATE_IDLE          = 0,
-    CALIBRATION_STATE_ALIGN         = 1,
-    CALIBRATION_STATE_DETECT        = 2,
-    CALIBRATION_STATE_OFFSET_BACK   = 3,
-    CALIBRATION_STATE_OFFSET_FWD    = 4,
-    CALIBRATION_STATE_DONE          = 5,
-    CALIBRATION_STATE_FAILED        = 6,
+    CALIBRATION_STATE_IDLE = 0,
+    CALIBRATION_STATE_ALIGN,
+    CALIBRATION_STATE_DETECT,
+    CALIBRATION_STATE_OFFSET_BACK,
+    CALIBRATION_STATE_OFFSET_FWD,
+    CALIBRATION_STATE_DONE,
+    CALIBRATION_STATE_FAILED,
 } calibration_state_t;
 
 typedef enum {
-    CALIBRATION_OK              = 0,
-    CALIBRATION_ERR_NO_MOTION   = 1,
-    CALIBRATION_ERR_POLE_PAIRS  = 2,
-    CALIBRATION_ERR_SPREAD      = 3,
-    CALIBRATION_ERR_BAD_DATA    = 4,
-    CALIBRATION_ERR_NOT_DONE    = 5,
+    CALIBRATION_OK = 0,
+    CALIBRATION_ERR_NO_MOTION,
+    CALIBRATION_ERR_POLE_PAIRS,
+    CALIBRATION_ERR_SPREAD,
+    CALIBRATION_ERR_BAD_DATA,
+    CALIBRATION_ERR_NOT_DONE,
 } calibration_result_t;
 
 typedef struct {

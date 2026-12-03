@@ -8,7 +8,7 @@
 #include <stdbool.h>
 
 typedef enum {
-    PARAMS_OK,              // loaded newest valid copy
+    PARAMS_OK = 0,          // loaded newest valid copy
     PARAMS_OK_MIGRATED,     // loaded an older version and upgraded
     PARAMS_DEFAULT_EMPTY,   // both pages are erased (on first boot)
     PARAMS_DEFAULT_CORRUPT, // no copy passed magic/size/CRC

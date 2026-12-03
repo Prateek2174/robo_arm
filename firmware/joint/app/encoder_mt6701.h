@@ -65,11 +65,11 @@ typedef struct {
 } encoder_frame_t;
 
 typedef enum {
-    ENCODER_OK                  = 0,
-    ENCODER_ERR_CRC             = 1,
-    ENCODER_ERR_FIELD_WEAK      = 2,
-    ENCODER_ERR_FIELD_STRONG    = 3,
-    ENCODER_ERR_OVERSPEED       = 4, // or track loss in other words
+    ENCODER_OK = 0,
+    ENCODER_ERR_CRC,
+    ENCODER_ERR_FIELD_WEAK,
+    ENCODER_ERR_FIELD_STRONG,
+    ENCODER_ERR_OVERSPEED, // or track loss in other words
 } encoder_status_t;
 
 typedef struct {

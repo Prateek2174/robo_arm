@@ -8,7 +8,7 @@
 //Plan a move for the join that starts/ends at rest.
 //Return false (plan unchanged) -> if(limits are <=0 OR NaN OR infinite OR positions arent finite)
 //v_i = 0 always
-bool trajectory_plan(trajectory_plan_t *plan, float d_start, float d_end, const trajectry_limits_t *limit)
+bool trajectory_plan(trajectory_plan_t *plan, float d_start, float d_end, const trajectory_limits_t *limit)
 {
     plan->x_f = d_end;
     plan->x_i = d_start;

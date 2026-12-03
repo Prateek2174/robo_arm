@@ -53,7 +53,7 @@ typedef struct {
 } hall_config_t;
 
 typedef enum {
-    HALL_OK,
+    HALL_OK = 0,
     HALL_ERR_INVALID_CODE,
     HALL_ERR_SKIPPED_SECTOR
 } hall_status_t;

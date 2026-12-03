@@ -88,7 +88,6 @@ void current_loop_update(current_loop_t *loop, const dq_t *i_ref, const dq_t *i_
     float d_err = i_ref->d - i_measured->d;
     float q_err = i_ref->q - i_measured->q;
 
-
     // feedforward
     float ff_d = -1.0f * omega_e * loop->L * i_measured->q;
     float ff_q = omega_e * (loop->L * i_measured->d + loop->lamda);

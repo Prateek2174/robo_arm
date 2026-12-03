@@ -46,10 +46,10 @@ typedef struct {
 } motion_control_config_t;
 
 typedef enum {
-    MOTION_CONTROL_IDLE     = 0,
-    MOTION_CONTROL_POSITION = 1,
-    MOTION_CONTROL_VELOCITY = 2,
-    MOTION_CONTROL_WHEEL    = 3
+    MOTION_CONTROL_IDLE = 0,
+    MOTION_CONTROL_POSITION,
+    MOTION_CONTROL_VELOCITY,
+    MOTION_CONTROL_WHEEL
 } motion_control_mode_t;
 
 typedef struct {    // current measured theta/omega for error

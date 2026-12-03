@@ -20,7 +20,7 @@ void current_sense_offset_reset(current_sense_offset_acc_t *acc)
 {
     // clear the struct 
 
-    for (uint8_t i = 0; i < 3; i++)
+    for (uint8_t i = 0; i < CURRENT_SENSE_PHASE_COUNT; i++)
     {
         acc->count[i] = 0;
         acc->sum[i] = 0;
@@ -31,7 +31,7 @@ void current_sense_offset_add(current_sense_offset_acc_t *acc, current_sense_pha
 {
     // record 1 ADC reading for 1 phase so phases don't need equal number of samples
 
-    if (phase <= 2)
+    if (phase < CURRENT_SENSE_PHASE_COUNT)
     {
         acc->sum[phase] += raw;
         acc->count[phase]++;
@@ -40,12 +40,12 @@ void current_sense_offset_add(current_sense_offset_acc_t *acc, current_sense_pha
     // check to ensure not to read bad phase value --> >= 3 since only 3 phases
 }
 
-bool current_sense_offset_finish(const current_sense_offset_acc_t *acc, uint16_t min_samples, float offset_out[3])
+bool current_sense_offset_finish(const current_sense_offset_acc_t *acc, uint16_t min_samples, float offset_out[CURRENT_SENSE_PHASE_COUNT])
 {
     // turn the tally into avg ---> decide if the avg is appropriate
-    float avg[3];
+    float avg[CURRENT_SENSE_PHASE_COUNT];
 
-    for (uint8_t i = 0; i < 3; i++)
+    for (uint8_t i = 0; i < CURRENT_SENSE_PHASE_COUNT; i++)
     {
         if (acc->count[i] < min_samples)
         {
@@ -62,7 +62,7 @@ bool current_sense_offset_finish(const current_sense_offset_acc_t *acc, uint16_t
         }
     }
     
-    for (uint8_t i = 0; i < 3; i++)
+    for (uint8_t i = 0; i < CURRENT_SENSE_PHASE_COUNT; i++)
     {
         offset_out[i] = avg[i];
     }

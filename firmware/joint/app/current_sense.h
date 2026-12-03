@@ -13,18 +13,19 @@
 
 typedef enum {
     CURRENT_SENSE_PHASE_A = 0,
-    CURRENT_SENSE_PHASE_B = 1,
-    CURRENT_SENSE_PHASE_C = 2
+    CURRENT_SENSE_PHASE_B,
+    CURRENT_SENSE_PHASE_C,
+    CURRENT_SENSE_PHASE_COUNT
 } current_sense_phase_t;
 
 typedef struct {
-    uint32_t sum[3];
-    uint32_t count[3];
+    uint32_t sum[CURRENT_SENSE_PHASE_COUNT];
+    uint32_t count[CURRENT_SENSE_PHASE_COUNT];
 } current_sense_offset_acc_t;
 
 void current_sense_offset_reset(current_sense_offset_acc_t *acc);
 void current_sense_offset_add(current_sense_offset_acc_t *acc, current_sense_phase_t phase, uint16_t raw);
-bool current_sense_offset_finish(const current_sense_offset_acc_t *acc, uint16_t min_samples, float offset_out[3]); 
+bool current_sense_offset_finish(const current_sense_offset_acc_t *acc, uint16_t min_samples, float offset_out[CURRENT_SENSE_PHASE_COUNT]); 
 // false = too few samples / outside window
 // on failure offset_out is untouched and returns false
 float current_sense_count_to_amps(uint16_t raw, float offset_counts); //I = -(raw - offset) * k
