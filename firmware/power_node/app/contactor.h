@@ -46,6 +46,8 @@ typedef struct {
     uint32_t precharge_min_time_ms;  // faster than this == PRECHARGE_TOO_FAST fault
     uint32_t k1_operate_max_time_ms; // datasheet operate time + margin = overlap (about 50)
     uint32_t k1_release_max_time_ms; // datasheet release time + margin, to check weld
+    float precharge_complete_ratio;  // set to 0.95f --> 95%
+    float v_pack_min;
 } contactor_config_t;
 
 typedef struct {    // these values need to be measured every step/loop
