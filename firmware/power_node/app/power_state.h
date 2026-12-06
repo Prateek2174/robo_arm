@@ -6,10 +6,10 @@
 #define POWER_STATE_H
 
 typedef enum {
-    STATE_OFF,
-    STATE_PRECHARGE,
-    STATE_ON,
-    STATE_FAULT
+    POWER_STATE_OFF = 0,
+    POWER_STATE_PRECHARGE,
+    POWER_STATE_ON,
+    POWER_STATE_FAULT
 } power_state_t;
 
 #endif // POWER_STATE_H
