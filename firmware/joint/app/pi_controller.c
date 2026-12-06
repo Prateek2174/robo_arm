@@ -1,11 +1,11 @@
 // Reusable PI controller with anti-windup and limits. NO HAL CALLS.
 // Module: #7 #8   Milestone: M1-M2
-// TODO: implement (see robot-arm-todo.md for the 'done when' criteria).
 
 //TODO: Decide whether I updates before or after computing u. The test numbers below assume before. 
 //      Updating after just delays the integrator by one sample, so either is fine if you document it.
 
 #include "pi_controller.h"
+#include <stdbool.h>
 
 void pi_controller_reset(pi_controller_t *controller)
 {
@@ -33,36 +33,60 @@ float pi_controller_update(pi_controller_t *controller, float error)
     float max_limit_integrator;
     float min_limit_integrator;
 
-    if (controller->u_max > proportional){
+    if (controller->u_max > proportional)
+    {
         max_limit_integrator = controller->u_max - proportional;
-    } else {
+    } 
+    else 
+    {
         max_limit_integrator = 0.0f;
     }
 
-    if (controller->u_min < proportional){
+    if (controller->u_min < proportional)
+    {
         min_limit_integrator = controller->u_min - proportional;
-    } else {
+    } 
+    else 
+    {
         min_limit_integrator = 0.0f;
     }
 
     //Clamp integrator
-    if (controller->I > max_limit_integrator){
+    if (controller->I > max_limit_integrator)
+    {
         controller->I = max_limit_integrator;
-    } else if (controller->I < min_limit_integrator){
+    } 
+    else if (controller->I < min_limit_integrator)
+    {
         controller->I = min_limit_integrator;
     }
 
     //Compute output
     float u = proportional + controller->I;
 
+    bool is_clamped = false; // to see whether the output was clamped --> needed for prev_error calc
+
     //Apply output limits
-    if (u > controller->u_max){
+    if (u > controller->u_max)
+    {
         u = controller->u_max;
-    } else if (u < controller->u_min){
+        is_clamped = true;
+    } 
+    else if (u < controller->u_min)
+    {
         u = controller->u_min;
+        is_clamped = true;
     }
 
-    controller->prev_error = error;
+    if (is_clamped)
+    {
+        controller->prev_error = 0.0f;
+    }
+    else
+    {
+        controller->prev_error = error;
+    }
+    
     return u;
 }
 

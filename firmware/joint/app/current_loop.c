@@ -1,6 +1,5 @@
 // d/q current control + voltage-circle limit.
 // Module: #7   Milestone: M1-M2
-// TODO: implement (see robot-arm-todo.md for the 'done when' criteria).
 
 #include "current_loop.h"
 #include <math.h>
@@ -9,7 +8,7 @@
 
 bool current_loop_init(const current_loop_config_t *cfg, current_loop_t *loop)
 {
-    if (cfg->Ts == 0.0f)
+    if (cfg->Ts <= 0.0f)
     {
         return false;
     }
