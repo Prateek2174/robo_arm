@@ -1,6 +1,5 @@
-// Trapezoidal motion profile. NO HAL CALLS.
+// Trapezoidal motion profile.
 // Module: #8   Milestone: M2
-// TODO: implement (see robot-arm-todo.md for the 'done when' criteria).
 
 #include "trajectory.h"
 #include <math.h>
@@ -10,10 +9,16 @@
 //v_i = 0 always
 bool trajectory_plan(trajectory_plan_t *plan, float d_start, float d_end, const trajectory_limits_t *limit)
 {
+    // check to make sure positions are finite and check limits:
+    if (!isfinite(d_end) || !isfinite(d_start) || limit->a_max <= 0 || limit->v_max <= 0 || !isfinite(limit->a_max) || !isfinite(limit->v_max))
+    {
+        return false;
+    }
+    
     plan->x_f = d_end;
     plan->x_i = d_start;
     float dx = plan->x_f - plan->x_i; //change in d
-    float s = copysignf(d_end, d_start);
+    float s = copysignf(1.0f, dx);
     
     //calculate v_cruise/v_peak and a
     plan->v_peak = s * limit->v_max;
@@ -30,14 +35,14 @@ bool trajectory_plan(trajectory_plan_t *plan, float d_start, float d_end, const 
     //check to ensure enough displacement to reach cruising speed:
     if (s*dx < s*dx_min) //Use triangle profile
     {
-        plan->v_peak = sqrt(plan->a * abs(dx));
-        plan->t_a = max(0.0f, plan->v_peak / plan->a);
+        plan->v_peak = sqrtf(fabsf(plan->a) * fabsf(dx));
+        plan->v_peak *= s; // since sqrtf returns only positive values, the sign needs to be included
+        plan->t_a = fmaxf(0.0f, plan->v_peak / plan->a);
         plan->t_v = 0.0f;
 
     }else
     {              //Use trapezoidal profile
-        plan->t_v = (dx - dx_min) / plan->v_peak;
-
+        plan->t_v = fmaxf(0.0f, (dx - dx_min) / plan->v_peak);
     }
     
     plan->t_f = 2.0f * plan->t_a + plan->t_v;
@@ -53,11 +58,14 @@ bool trajectory_plan(trajectory_plan_t *plan, float d_start, float d_end, const 
 trajectory_instant_t trajectory_sample(const trajectory_plan_t *plan, float t)
 {
     trajectory_instant_t instant; 
+    instant.a = 0.0f;
+    instant.d = 0.0f;
+    instant.v = 0.0f;
 
     if (t <= 0) //initial or before start
     { 
-        instant.a = plan->a;
-        instant.d = 0;
+        instant.a = 0.0f; // since the joint should be at rest initially
+        instant.d = plan->x_i; // start at initial x position
         instant.v = 0;
 
     }else if (t >= plan->t_f) //done
@@ -68,7 +76,7 @@ trajectory_instant_t trajectory_sample(const trajectory_plan_t *plan, float t)
 
     }else if (t < plan->t_a) //positive accel before cruise
     { 
-        instant.d = plan->x_i + 0.5*plan->a*t*t;
+        instant.d = plan->x_i + 0.5f*plan->a*t*t;
         instant.a = plan->a;
         instant.v = plan->a * t;
 
@@ -80,7 +88,7 @@ trajectory_instant_t trajectory_sample(const trajectory_plan_t *plan, float t)
 
     }else if (t < plan->t_f) //decel
     {
-        instant.d = plan->x_f - 0.5*plan->a*(plan->t_f - t)*(plan->t_f - t);
+        instant.d = plan->x_f - 0.5f*plan->a*(plan->t_f - t)*(plan->t_f - t);
         instant.a = -1*plan->a;
         instant.v = plan->a * (plan->t_f - t);
     }
@@ -89,9 +97,8 @@ trajectory_instant_t trajectory_sample(const trajectory_plan_t *plan, float t)
 }
 
 //Total move time (s).
-//Also let caller know the move is done------------------how?
+//Also let caller know the move is done
 float trajectory_duration(const trajectory_plan_t *plan)
 {
-    return plan->t_a + plan->t_v;
-    
+    return 2.0f*plan->t_a + plan->t_v;
 }

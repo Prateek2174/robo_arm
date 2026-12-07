@@ -1,11 +1,12 @@
 // Velocity + position loops, gear ratio, limits, backlash, wheel mode.
 // Module: #8 #18   Milestone: M2
-// TODO: implement (see robot-arm-todo.md for the 'done when' criteria).
 
 #include "motion_control.h"
 #include <math.h>
 
 #define PI_F 3.14159265f
+#define BACKLASH_HYSTERESIS_RAD_PER_S 0.01f // |omega_ref| must exceed this value so its not considered noise
+#define OFFSET_RAMP_LIMIT 0.0005f // limit for how fast the offset ramps
 
 //========================================================
 // HELPERS
@@ -29,19 +30,35 @@ static float motion_control_clamp(float x, float low_bound, float high_bound)
 float motion_control_soft_limit_velocity(const motion_control_config_t *cfg, float theta, float omega_ref) // sqrt(2*a*d) cap
 {
     // slow the joint early using a soft limit so that it can always stop before the hard limit
+    float d; // distance left in omega_ref direction
+    float omega_limited;
+    float omega_clamped;
 
-    // If moving positive: d = pos_max − θ. If moving negative: d = θ − pos_min.
-
-    if (cfg->gear_dir == 1) // moving positive
+    if (omega_ref > 0.0f) // moving positive
     {
-        
+        d = cfg->pos_max - theta;
     }
-    else if (cfg->gear_dir == -1) // moving negative
+    else if (omega_ref < 0.0f) // moving negative
     {
-        /* code */
+        d = theta - cfg->pos_min; // the distance between theta and lower limit
+    }
+    else // omega_ref is zero or garbage
+    {
+        return 0.0f;
     }
     
+
+    if (d <= 0.0f) // if theta is already at the limit/max in either direction
+    {
+        return 0.0f;
+    }
     
+    omega_limited = sqrtf(2.0f * cfg->accel_max * d);
+
+    omega_clamped = fminf(omega_limited, fabsf(omega_ref));
+    omega_clamped = copysignf(omega_clamped, omega_ref);
+
+    return omega_clamped;
 
     // If d ≤ 0 (at or past the limit), allow no velocity toward it. Return 0 if ω_ref points that way. Moving away from the limit is still allowed.
     // Otherwise the allowed speed is √(2·a_max·d). Clamp ω_ref's magnitude to it, keeping its sign.
@@ -50,27 +67,28 @@ float motion_control_soft_limit_velocity(const motion_control_config_t *cfg, flo
 float motion_control_backlash_offset(motion_control_t *mc, float omega_ref)
 {
     // add a small correction when the joint reverses, to take up the gear slop.
+    float target;
 
-    // Work out the commanded direction from ω_ref. Treat it as unchanged unless |ω_ref| exceeds a small hysteresis threshold, so noise near zero doesn't flip it.
-    // Remember the last direction in the struct.
     // The target offset is +b/2 for positive and −b/2 for negative.
     // Move the stored offset toward that target gradually (you can reuse motion_slew), so it doesn't kick the joint.
     // Return the current offset. If backlash_rad is 0, always return 0.
 
-    if (omega_ref > )
+    // find the commaded direction from omega_ref --- only if it isnt noise
+    if (omega_ref > BACKLASH_HYSTERESIS_RAD_PER_S)
     {
-        /* code */
+        mc->prev_dir = 1;
     }
-    else if (omega_ref < )
+    else if (omega_ref < -1.0f * BACKLASH_HYSTERESIS_RAD_PER_S)
     {
-        /* code */
-    }
-    else
-    {
-
+        mc->prev_dir = -1;
     }
     
+    target = mc->prev_dir * mc->cfg.backlash_rad / 2.0f;
     
+    // use motion_slew to gently move backlash_offset towards the target:
+    mc->backlash_offset = motion_control_slew(mc->backlash_offset, target, OFFSET_RAMP_LIMIT);
+    
+    return mc->backlash_offset;
 }
 
 float motion_control_slew(float current, float target, float max_step)
@@ -95,7 +113,7 @@ motion_control_feedback_t motion_control_feedback_from_motor(const motion_contro
     // converts encoder measurements (motor shaft) ---> joint units (output shaft)
 
     motion_control_feedback_t result;
-    float motor_theta = 2.0f * PI_F * cfg->gear_dir * (float)motor_turns + motor_theta_in_turn;
+    float motor_theta = 2.0f * PI_F * (float)motor_turns + motor_theta_in_turn;
     result.theta = motor_theta / cfg->gear_ratio * cfg->gear_dir;
     result.omega = motor_omega / cfg->gear_ratio * cfg->gear_dir;
     return result;
@@ -266,7 +284,7 @@ bool motion_control_trajectory_done(const motion_control_t *mc)
     // tell the CAN handler and the host that the move has finished
     // return true when no trajectory is active, or when the tick time has reached the plan's duration.
 
-    return (!mc->traj_active || mc->traj_tick * mc->vel_pi.Ts >= mc->traj_plan.t_f);
+    return (!mc->traj_active || mc->traj_tick * POSITION_LOOP_PERIOD >= mc->traj_plan.t_f);
 }
 
 //========================================================
@@ -300,11 +318,11 @@ void motion_control_position_update(motion_control_t *mc, const motion_control_f
         theta_ref += motion_control_backlash_offset(mc, mc->omega_ref);
 
         // get position error
-        float pos_err = theta_ref - feedback->theta;
+        float pos_err = theta_ref - theta_joint;
         mc->omega_ref = omega_ff + mc->cfg.pos_kp * pos_err;
 
         // use soft limit on omega_ref then clamp it between the max/min
-        mc->omega_ref = motion_control_soft_limit_velocity(&mc->cfg, feedback->theta, mc->omega_ref);
+        mc->omega_ref = motion_control_soft_limit_velocity(&mc->cfg, theta_joint, mc->omega_ref);
         mc->omega_ref = motion_control_clamp(mc->omega_ref, -1.0f * mc->cfg.vel_max, mc->cfg.vel_max);
         mc->tau_accel = mc->cfg.inertia * a_ff;
     }

@@ -55,10 +55,10 @@ typedef struct {
 
     uint32_t rest_ms;       // amount of rest/delay needed before trusting OCV
     
-    float v_min_plausible;  // below this voltage ---> sensor fault
-    float v_max_plausible;  // ~27 V
-    float i_max_mismatch;   // ?????????????????????????
-    float i_overcurrent;    // A, polled overcurrent limit
+    float v_min_plausible;          // below this voltage ---> sensor fault
+    float v_max_plausible;          // ~27 V
+    float max_mismatch_fraction;    // the difference between V_pack measurements: adc_pack (through the G431 ADC) --- vs --- ina226_bus_reg (which should agree)
+    float i_overcurrent;            // A, polled overcurrent limit
 
     uint8_t cell_count;     // 6
 

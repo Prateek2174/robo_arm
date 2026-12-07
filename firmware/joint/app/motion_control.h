@@ -1,6 +1,5 @@
 // Motion control API.
 // Module: #8 #18   Milestone: M2
-// TODO: implement (see robot-arm-todo.md for the 'done when' criteria).
 
 #ifndef MOTION_CONTROL_H
 #define MOTION_CONTROL_H
@@ -29,6 +28,10 @@
 
 //LIMIT JOINT RANGE FOR SAFETY:
 //      - slow down early dont make it immediately stop at the limit
+
+// theta_joint = where the joint is = encoder + offset
+// theta_ref   = where it should be right now
+// theta_f     = where the move ends
 
 typedef struct {
     float gear_ratio;   // N = 9 for J2/J3, 1 for wheels
