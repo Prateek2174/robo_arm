@@ -48,28 +48,6 @@ static const faults_response_t id_to_response[FAULT_COUNT] = {
 // HELPERS
 //========================================================
 
-static void faults_set_latch(faults_id_t id, int16_t fault_data)
-{
-    if (id < FAULT_COUNT) // just in case the id is invalid
-    {
-        uint32_t old_latched;
-        old_latched = atomic_fetch_or(&joint_faults.latched, FAULT_BIT(id));
-
-        // check to see if that bit was already latched --> is this the first occurrence of this fault
-        if ((old_latched & FAULT_BIT(id)) == 0)
-        {
-            // save relevant data and flag it to be sent over CAN
-            joint_faults.fault_data[id] = fault_data;
-            atomic_fetch_or(&joint_faults.unreported, FAULT_BIT(id));
-        }
-    }
-}
-
-static void faults_set_active(faults_id_t id, bool on)
-{
-
-}
-
 static void faults_apply(faults_response_t response)
 {
     // ensure the applied response is the strictest 
@@ -86,9 +64,40 @@ static void faults_apply(faults_response_t response)
             joint_faults.hooks.sto();
             joint_faults.applied = response;
         }
-        
     }
-    
+}
+
+static void faults_set_latch(faults_id_t id, int16_t fault_data)
+{
+    if (id < FAULT_COUNT) // just in case the id is invalid
+    {
+        uint32_t old_latched;
+        old_latched = atomic_fetch_or(&joint_faults.latched, FAULT_BIT(id));
+
+        // check to see if that bit was already latched --> is this the first occurrence of this fault
+        if ((old_latched & FAULT_BIT(id)) == 0)
+        {
+            // save relevant data and flag it to be sent over CAN
+            joint_faults.fault_data[id] = fault_data;
+            atomic_fetch_or(&joint_faults.unreported, FAULT_BIT(id));
+        }
+        faults_apply(id_to_response[id]);
+    }
+}
+
+static void faults_update(faults_id_t id, bool fault_tripped, int16_t fault_data)
+{
+    if (fault_tripped) // if it was a fault -> counter incremented
+    {
+        // set the relevant fault bit in active and then latch
+        atomic_fetch_or(&joint_faults.active, FAULT_BIT(id));
+        faults_set_latch(id, fault_data); // fault_data should be the overcurrent value
+    }
+    else
+    {
+        // clear active 
+        atomic_fetch_and(&joint_faults.active, ~FAULT_BIT(id));
+    }
 }
 
 static bool faults_debounce_counter(uint16_t *count, bool is_fault, uint16_t bad_sample_max)
@@ -153,57 +162,67 @@ faults_response_t faults_check_fast(const faults_fast_input_t *in)
     is_fault = fabsf(in->i_a) > joint_faults.cfg.i_phase_max || fabsf(in->i_b) > joint_faults.cfg.i_phase_max || fabsf(in->i_c) > joint_faults.cfg.i_phase_max;
     result = faults_debounce_counter(&joint_faults.i_max_count, is_fault, joint_faults.cfg.i_max_samples);
 
-    if (result) // if it was a fault -> counter incremented
+    // find the max i_phase to send as fault_data if needed
+    float i_phase_fault = 0.0f;
+
+    if (fabsf(i_phase_fault) < fabsf(in->i_a))
     {
-        // set the relevant fault bit in active and then latch
-        atomic_fetch_or(&joint_faults.active, FAULT_BIT(FAULT_ID_OVERCURRENT));
-
-        // find the max i_phase to send as fault_data
-        float i_phase_fault = 0.0f;
-
-        if (fabsf(i_phase_fault) < fabsf(in->i_a))
-        {
-            i_phase_fault = in->i_a;
-        }
-        if (fabsf(i_phase_fault) < fabsf(in->i_b))
-        {
-            i_phase_fault = in->i_b;
-        }
-        if (fabsf(i_phase_fault) < fabsf(in->i_c))
-        {
-            i_phase_fault = in->i_c;
-        }
-
-        faults_set_latch(FAULT_ID_OVERCURRENT, i_phase_fault); // fault_data should be the overcurrent value
+        i_phase_fault = in->i_a;
     }
-    else
+    if (fabsf(i_phase_fault) < fabsf(in->i_b))
     {
-        // clear active 
-        atomic_fetch_and(&joint_faults.active, ~FAULT_BIT(FAULT_ID_OVERCURRENT));
+        i_phase_fault = in->i_b;
     }
-    
+    if (fabsf(i_phase_fault) < fabsf(in->i_c))
+    {
+        i_phase_fault = in->i_c;
+    }
+
+    faults_update(FAULT_ID_OVERCURRENT, result, (int16_t)i_phase_fault);
 
     // overvoltage check
-
+    is_fault = in->v_bus > joint_faults.cfg.v_bus_max;
+    result = faults_debounce_counter(&joint_faults.v_max_count, is_fault, joint_faults.cfg.v_samples);
+    faults_update(FAULT_ID_OVERVOLTAGE, result, (int16_t)in->v_bus);
 
     // undervoltage check
+    is_fault = in->v_bus < joint_faults.cfg.v_bus_min;
+    result = faults_debounce_counter(&joint_faults.v_min_count, is_fault, joint_faults.cfg.v_samples);
+    faults_update(FAULT_ID_UNDERVOLTAGE, result, (int16_t)in->v_bus);
 
     // encoder check
+    is_fault = in->encoder_ok;
+    result = faults_debounce_counter(&joint_faults.encoder_count, is_fault, joint_faults.cfg.encoder_samples);
+    faults_update(FAULT_ID_ENCODER, result, 0); // ??????????????????????? not sure if there is any relevant data to send here
 
 
-} // 20 kHz ADC ISR: check overcurrent, overvoltage, undervoltage and encoder faults
+    // return the worst current fault response
+    return faults_get_response();
+}
 
 faults_response_t faults_check_slow(const faults_slow_input_t *in)
 {
+    // check temp
+
+
+    // check pos
+
 
 } // 1 kHz TIM6: check temp, dms_cmd_timeout and pos faults
 
-faults_response_t faults_raise(faults_id_t id, int16_t data)
+faults_response_t faults_raise(faults_id_t id, int16_t fault_data)
 {
+    if (id >= FAULT_COUNT)
+    {
+        return FAULT_RESPONSE_NONE;
+    }
+    // latch the one off fault:
+    faults_set_latch(id, fault_data);
+    faults_apply(id_to_response[id]);
+    return faults_get_response();
+} 
 
-} // to raise any one fault if needed
-
-bool faults_clear(void)
+bool faults_clear(void) // clears latched faults
 {
 
 } // true = all faults cleared/resolved
@@ -215,18 +234,39 @@ uint32_t faults_get_active(void)
 
 uint32_t faults_get_latched(void)
 {
-
+    return joint_faults.latched;
 } // bitmask of FAULT_BIT(id)
 
 faults_response_t faults_get_response(void)
 {
+    faults_response_t resp = FAULT_RESPONSE_NONE;
 
-} // returns the worst response of all latched faults
+    for (uint8_t id = 0; id < FAULT_COUNT; id++)
+    {
+        // check to see if current id is latched and greater than current resp
+        if ((joint_faults.latched & FAULT_BIT(id)) && resp < id_to_response[id])
+        {
+            resp = id_to_response[id];
+        }
+    }
 
-bool faults_pop_report(faults_id_t *id, int16_t *value)
+    return resp;
+}
+
+bool faults_pop_report(faults_id_t *id, int16_t *fault_data) // send unreported/pending faults over CAN
 {
+    uint32_t temp = atomic_load(&joint_faults.unreported);
+    if (temp == 0) 
+    {
+        return false;
+    }
 
-} // main loop CAN tx: next unsent fault
+    int lsb = __builtin_ctz(temp); // find the lowest set bit
+    atomic_fetch_and(&joint_faults.unreported, ~FAULT_BIT(lsb));
+    *id = lsb;
+    *fault_data = joint_faults.fault_data[lsb];
+    return true;
+}
 
 //========================================================
 // WATCHDOG
@@ -234,5 +274,7 @@ bool faults_pop_report(faults_id_t *id, int16_t *value)
 
 bool faults_loop_healthy(uint32_t expected_ticks)
 {
-    
+    // lets caller know if the 20 kHz ISR is still running at correct speed within a set tolerance
+    uint32_t n = atomic_exchange(&joint_faults.isr_ticks, 0);
+    return fabs((int32_t)(n - expected_ticks)) <= joint_faults.cfg.wdg_tolerance;   
 }

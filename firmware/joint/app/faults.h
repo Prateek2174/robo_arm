@@ -67,7 +67,7 @@ typedef struct {
     float pos_max;
 
     uint16_t i_max_samples;     // 20 kHz samples in a row over the limit before confirming trip (not sure maybe 1-3?)
-    uint16_t v_samples;         // 20 kHz --- 20 samples taken each ms of voltage
+    uint16_t v_samples;         // --------------------- CHANGE MAYBE TO --> bad_samples_limit so it makes more sense or threshold
     uint16_t encoder_samples;   // to keep count of bad encoder reads IN A ROW
     uint16_t temp_filter_tau_s; // s, low pass filter time constant for temp (~1s) so no need for samples
     uint32_t dms_cmd_timeout_ms; // [ms] maybe 30-50 = 3-5 missed 100 Hz commands, (DEAD-MAN SWITCH)
