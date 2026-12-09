@@ -38,15 +38,15 @@ typedef enum {
     FAULT_ID_OVERTEMP,          // temp > temp_max                                          ---> HOLD
     FAULT_ID_ENCODER,           // N bad encoder reads in a row                             ---> PHASE_SHORT (since HOLD requires functioning encoder)
     FAULT_ID_HALL_INVALID,      // hall state 000/111 (not possible in a healthy motor)     ---> PHASE_SHORT 
-    FAULT_ID_CMD_TIMEOUT,       // deadman switch timeout for 0x2 cmd from linus (ROS 2)    ---> HOLD (dont sink the arm yet)
+    FAULT_ID_DMS_CMD_TIMEOUT,   // deadman switch timeout for 0x2 cmd from linus (ROS 2)    ---> HOLD (dont sink the arm yet)
     FAULT_ID_CAN_BUS_OFF,       // FDCAN bus-off                                            ---> HOLD
     FAULT_ID_ESTOP,             // 0x0 cmd frame from power node/PC                         ---> STO
     FAULT_ID_POSITION_LIMIT,    // theta outside pos_min/pos_max limits                     ---> HOLD at the limit not current
     FAULT_ID_CURRENT_OFFSET,    // offset calibration out of range                          ---> STO
     FAULT_ID_CALIBRATION,       // encoder/pole calibration failed                          ---> STO
     FAULT_ID_WATCHDOG_RESET,    // IWDGRSTF seen at boot                                    ---> STO
-    FAULT_COUNT                 // this should be last --> <= 32
-} fault_id_t;
+    FAULT_COUNT                 // this should be last --> <= 32 since active and latched hold the data as uint32_t variables
+} faults_id_t;
 
 #define FAULT_BIT(id) (1u << (id)) // needed since fault_id's are also used as bitmasks
 
@@ -55,7 +55,7 @@ typedef enum {                  // more critical/important response = bigger num
     FAULT_RESPONSE_HOLD,        // control loop holds position --- controlled stop --> then hold with power on
     FAULT_RESPONSE_PHASE_SHORT, // low sides stay on
     FAULT_RESPONSE_STO          // STO = Safe Torque Off --- take away power which causes the motor to coast or arm falls
-} fault_response_t;
+} faults_response_t;
 
 typedef struct {
     float i_phase_max;          // A (overcurrent)  ---> (I_PHASE_ABS_MAX_A)
@@ -70,7 +70,7 @@ typedef struct {
     uint16_t v_samples;         // 20 kHz --- 20 samples taken each ms of voltage
     uint16_t encoder_samples;   // to keep count of bad encoder reads IN A ROW
     uint16_t temp_filter_tau_s; // s, low pass filter time constant for temp (~1s) so no need for samples
-    uint32_t dms_cmd_timout_ms; // [ms] maybe 30-50 = 3-5 missed 100 Hz commands, (DEAD-MAN SWITCH)
+    uint32_t dms_cmd_timeout_ms; // [ms] maybe 30-50 = 3-5 missed 100 Hz commands, (DEAD-MAN SWITCH)
     uint16_t wdg_tolerance;     // ADC ISR tick count tolerance to ensure its running at the set speed
 } faults_config_t;
 
@@ -91,19 +91,20 @@ typedef struct {    // input struct written by TIM6 every 1 ms
     float temp_c;
     float theta;
     uint32_t ms_since_cmd;  // since last valid 0x2 cmd needed for the deadman switch
+    bool running;
 } faults_slow_input_t;
 
 bool faults_init(const faults_config_t *cfg, const faults_hooks_t *hooks); // false = cfg/hooks are invalid/bad
 
-fault_response_t faults_check_fast(const faults_fast_input_t *in); // 20 kHz ADC ISR: check overcurrent, overvoltage, undervoltage and encoder faults
-fault_response_t faults_check_slow(const faults_slow_input_t *in); // 1 kHz TIM6: check temp, dms_cmd_timeout and pos faults
-fault_response_t faults_raise(fault_id_t id, int16_t data); // to raise any one fault if needed
+faults_response_t faults_check_fast(const faults_fast_input_t *in); // 20 kHz ADC ISR: check overcurrent, overvoltage, undervoltage and encoder faults
+faults_response_t faults_check_slow(const faults_slow_input_t *in); // 1 kHz TIM6: check temp, dms_cmd_timeout and pos faults
+faults_response_t faults_raise(faults_id_t id, int16_t data); // to raise any one fault if needed
 
 bool faults_clear(void); // true = all faults cleared/resolved
 uint32_t faults_get_active(void); // bitmask of FAULT_BIT(id) to get current number of active faults
 uint32_t faults_get_latched(void); // bitmask of FAULT_BIT(id)
-fault_response_t faults_get_response(void); // returns the worst response of all latched faults
-bool faults_pop_report(fault_id_t *id, int16_t *value); // main loop CAN tx: next unsent fault
+faults_response_t faults_get_response(void); // returns the worst response of all latched faults
+bool faults_pop_report(faults_id_t *id, int16_t *value); // main loop CAN tx: next unsent fault
 
 bool faults_loop_healthy(uint32_t expected_ticks); // 1 kHz TIM6: did check_fast run ~expected times? maybe have a tolerance
 

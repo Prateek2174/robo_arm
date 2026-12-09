@@ -53,9 +53,9 @@
 // After 18 bits, the register must equal C5..C0. Write crc6() and parse_frame() as pure functions so tests/host can test them.
 
 #define ENCODER_MG_OVERSPEED_Msk 0x8
-#define ENCODER_MG_FIELD_Msk 0x3
-#define ENCODER_MG_FIELD_STRONG 1 
-#define ENCODER_MG_FIELD_WEAK 2
+#define ENCODER_MG_FIELD_Msk     0x3
+#define ENCODER_MG_FIELD_STRONG  1 
+#define ENCODER_MG_FIELD_WEAK    2
 
 typedef struct {
     uint16_t data;  // Bit 23-10: 14-bit Angle Data D[13:0]

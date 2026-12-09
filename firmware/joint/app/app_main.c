@@ -4,6 +4,17 @@
 
 #include "app_main.h"
 
-static void app_force_safe_outputs(void);  // step 1: MOE=0, gates off
-static void app_init(void);                // steps 2-8 from the lesson, in order
-static void app_loop_once(void);           // one pass: can_handler, telemetry framing, params save if IDLE, IWDG
+static void app_force_safe_outputs(void)
+{
+
+}  // step 1: MOE=0, gates off
+
+static void app_init(void)
+{
+
+}                // steps 2-8 from the lesson, in order
+
+static void app_loop_once(void)
+{
+    
+}           // one pass: can_handler, telemetry framing, params save if IDLE, IWDG
